@@ -19,6 +19,7 @@ struct CronDetailView: View {
             VStack(alignment: .leading, spacing: 16) {
                 infoCard
                 actionButtons
+                scriptEntry
                 logCard
             }
             .padding()
@@ -104,6 +105,41 @@ struct CronDetailView: View {
             action("置顶", systemImage: "pin.fill", .blue) {
                 Task { await session.pinCron(cron) }
             }
+        }
+    }
+
+    /// 「查看脚本」入口：从任务命令解析出脚本文件，直接进入脚本编辑页，
+    /// 不用再去脚本管理里按目录找。命令没有对应脚本文件时不显示。
+    @ViewBuilder
+    private var scriptEntry: some View {
+        if let node = (live ?? cron).scriptNode {
+            NavigationLink {
+                ScriptEditorView(node: node)
+                    .environmentObject(session)
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "doc.text.fill")
+                        .font(.title3)
+                        .foregroundStyle(qlBrandGreen)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("查看脚本")
+                            .font(.subheadline.weight(.medium))
+                        Text(node.key)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .padding()
+                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+                .foregroundStyle(.primary)
+            }
+            .buttonStyle(.plain)
         }
     }
 
