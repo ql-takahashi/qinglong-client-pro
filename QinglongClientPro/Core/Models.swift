@@ -179,6 +179,175 @@ extension CronTask: Codable {
     }
 }
 
+// MARK: - Cron task -> script file
+
+extension CronTask {
+    /// 从任务命令中解析出对应的脚本文件，供任务详情页「查看脚本」直接跳转
+    /// 到脚本编辑页。识别 `task xxx.js`、`node /ql/data/scripts/xxx.js`、
+    /// `python3 -u repo/xxx.py`、`bash xxx.sh`、直接写脚本路径等常见写法；
+    /// `ql repo ...`、内联代码（`python3 -c ...`）等没有对应脚本文件的
+    /// 命令返回 nil，详情页据此不显示入口。
+    var scriptNode: FileNode? {
+        Self.scriptNode(fromCommand: command)
+    }
+
+    static func scriptNode(fromCommand command: String) -> FileNode? {
+        let tokens = commandTokens(command)
+        guard !tokens.isEmpty else { return nil }
+
+        // 带参数值的选项：跳过选项本身和它的值，避免把预加载文件当成主脚本，
+        // 如 `node --require ./preload.js main.js`。
+        let valueFlags: Set<String> = [
+            "-r", "--require", "--import", "--loader", "--env-file",
+            "-W", "-X", "-o",
+        ]
+
+        for (index, token) in tokens.enumerated() {
+            let runner = (token as NSString).lastPathComponent.lowercased()
+            guard isScriptRunner(runner) else { continue }
+
+            var i = index + 1
+            // `deno run xxx.ts` / `bun run xxx.js`
+            if (runner == "deno" || runner == "bun"),
+               i < tokens.count, tokens[i] == "run" {
+                i += 1
+            }
+            while i < tokens.count {
+                let candidate = tokens[i]
+                // 模块 / 内联代码执行，没有对应的脚本文件。
+                if candidate == "-m" || candidate == "-c" || candidate == "-e" {
+                    return nil
+                }
+                if valueFlags.contains(candidate) {
+                    i += 2
+                    continue
+                }
+                if candidate.hasPrefix("-") {
+                    i += 1
+                    continue
+                }
+                return fileNode(fromScriptPath: candidate)
+            }
+            return nil
+        }
+
+        // 没有运行器：命令本身就是脚本路径，如 `./xxx.sh`、`xxx.js`、
+        // `/ql/data/scripts/xxx.js`（前面可带环境变量赋值）。
+        let scriptExtensions: Set<String> = [
+            "js", "mjs", "cjs", "ts", "py", "sh", "bash", "zsh", "php", "rb", "pl",
+        ]
+        for token in tokens {
+            if isEnvAssignment(token) { continue }
+            let ext = (token as NSString).pathExtension.lowercased()
+            guard scriptExtensions.contains(ext) else { return nil }
+            return fileNode(fromScriptPath: token)
+        }
+        return nil
+    }
+
+    private static func isScriptRunner(_ name: String) -> Bool {
+        let runners: Set<String> = [
+            "task", "node", "nodejs", "python", "python3", "bash", "sh",
+            "zsh", "ts-node", "php", "ruby", "perl", "bun", "deno",
+        ]
+        if runners.contains(name) { return true }
+        // python3.11 / php8.2 这类带版本号的写法。
+        for prefix in ["python", "php"] where name.hasPrefix(prefix) {
+            let rest = name.dropFirst(prefix.count)
+            if !rest.isEmpty, rest.allSatisfy({ $0.isNumber || $0 == "." }) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private static func isEnvAssignment(_ token: String) -> Bool {
+        guard let eq = token.firstIndex(of: "=") else { return false }
+        let name = token[..<eq]
+        guard let first = name.first, first.isLetter || first == "_" else { return false }
+        return name.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" }
+    }
+
+    /// 把命令里的脚本路径换算成脚本管理接口用的相对路径：
+    /// `parent` 为所在目录（根目录为空），`title` 为文件名。
+    private static func fileNode(fromScriptPath raw: String) -> FileNode? {
+        var path = raw.trimmingCharacters(in: .whitespaces)
+        // 远程文件（URL）不是面板 scripts 目录下的本地脚本。
+        if path.contains("://") { return nil }
+
+        // 去掉青龙 scripts 根目录的绝对前缀（新版 /ql/data/scripts，
+        // 旧版 /ql/scripts），剩下的就是相对路径。
+        let rootPrefixes = [
+            "/ql/data/scripts/", "/ql/scripts/",
+            "$QL_DIR/data/scripts/", "${QL_DIR}/data/scripts/", "$QL_DIR/scripts/",
+        ]
+        for prefix in rootPrefixes where path.hasPrefix(prefix) {
+            path = String(path.dropFirst(prefix.count))
+            break
+        }
+        // scripts 目录之外的绝对路径，脚本接口打不开，不给入口。
+        if path.hasPrefix("/") { return nil }
+        while path.hasPrefix("./") {
+            path = String(path.dropFirst(2))
+        }
+
+        let parts = path.split(separator: "/")
+            .map(String.init)
+            .filter { $0 != "." && !$0.isEmpty }
+        guard let title = parts.last, !parts.contains("..") else { return nil }
+
+        return FileNode(
+            title: title,
+            key: parts.joined(separator: "/"),
+            type: "file",
+            parent: parts.dropLast().joined(separator: "/")
+        )
+    }
+
+    /// 按空白与命令分隔符（`;`、`&&`、`||`、`|`）切分命令，
+    /// 引号内的空格保留在同一个 token 里。
+    private static func commandTokens(_ command: String) -> [String] {
+        var tokens: [String] = []
+        var current = ""
+        var quote: Character? = nil
+        var escaped = false
+
+        func flush() {
+            if !current.isEmpty {
+                tokens.append(current)
+                current = ""
+            }
+        }
+
+        for ch in command {
+            if escaped {
+                current.append(ch)
+                escaped = false
+                continue
+            }
+            if ch == "\\", quote != "'" {
+                escaped = true
+                continue
+            }
+            if let q = quote {
+                if ch == q { quote = nil } else { current.append(ch) }
+                continue
+            }
+            if ch == "'" || ch == "\"" {
+                quote = ch
+                continue
+            }
+            if ch.isWhitespace || ch == ";" || ch == "&" || ch == "|" {
+                flush()
+                continue
+            }
+            current.append(ch)
+        }
+        flush()
+        return tokens
+    }
+}
+
 // MARK: - Environment variable
 
 struct EnvVar: Identifiable, Hashable {
