@@ -394,46 +394,107 @@ struct ScriptCreateSheet: View {
     @State private var name = ""
     @State private var isDir = false
     @State private var content = ""
+    @State private var scriptDirectory = ""
+    @State private var uploaded: UploadedScriptFile?
+    @State private var saving = false
+    @State private var showError: String?
+    @State private var didLoad = false
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("类型") {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
                     Picker("类型", selection: $isDir) {
-                        Text("文件").tag(false)
+                        Text("脚本").tag(false)
                         Text("目录").tag(true)
                     }
                     .pickerStyle(.segmented)
-                }
-                Section("名称") {
-                    TextField("例如 task.js / myfolder", text: $name)
-                }
-                if !isDir {
-                    Section("内容（可留空）") {
-                        TextEditor(text: $content)
-                            .frame(minHeight: 160)
-                            .font(.system(.footnote, design: .monospaced))
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        QLFormLabel(title: isDir ? "目录名称" : "脚本名称", required: true)
+                        QLTextFieldBox(placeholder: isDir ? "请输入目录名称" : "上传脚本可自动识别脚本名称",
+                                       text: $name, monospaced: true)
                     }
-                }
-            }
-            .navigationTitle(isDir ? "新建目录" : "新建文件")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("创建") {
-                        let n = name.trimmingCharacters(in: .whitespaces)
-                        guard !n.isEmpty else { return }
-                        Task {
-                            let ok = isDir
-                                ? await session.makeDir(path: session.scriptPath, dirname: n)
-                                : await session.createFile(path: session.scriptPath, filename: n, content: content)
-                            if ok { dismiss() }
+
+                    ScriptDirectoryField(directory: $scriptDirectory)
+
+                    if !isDir {
+                        ScriptUploadField(uploaded: $uploaded) { file in
+                            // 上传脚本自动识别脚本名称与内容。
+                            name = file.name
+                            content = file.content
+                        }
+
+                        VStack(alignment: .leading, spacing: 10) {
+                            QLFormLabel(title: "脚本内容")
+                            ZStack(alignment: .topLeading) {
+                                if content.isEmpty {
+                                    Text("可留空，或上传脚本后自动填充")
+                                        .foregroundStyle(.secondary)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 16)
+                                }
+                                TextEditor(text: $content)
+                                    .frame(minHeight: 160)
+                                    .font(.system(size: 14, design: .monospaced))
+                                    .scrollContentBackground(.hidden)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 8)
+                            }
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 16)
+                                    .stroke(Color.secondary.opacity(0.35), lineWidth: 1)
+                            )
                         }
                     }
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || session.isBusy)
+                }
+                .padding(20)
+            }
+            .navigationTitle(isDir ? "新增目录" : "新增脚本")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "chevron.left")
+                            .fontWeight(.semibold)
+                            .foregroundStyle(qlFormAccent)
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button { save() } label: {
+                        if saving {
+                            ProgressView()
+                        } else {
+                            Text("提交")
+                                .fontWeight(.semibold)
+                                .foregroundStyle(qlFormAccent)
+                        }
+                    }
+                    .disabled(saving || name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
+            .alert("保存失败", isPresented: Binding(get: { showError != nil }, set: { if !$0 { showError = nil } })) {
+                Button("确定") { showError = nil }
+            } message: { Text(showError ?? "") }
+        }
+        .onAppear {
+            guard !didLoad else { return }
+            didLoad = true
+            scriptDirectory = session.scriptPath
+        }
+    }
+
+    private func save() {
+        let n = name.trimmingCharacters(in: .whitespaces)
+        guard !n.isEmpty else { return }
+        saving = true
+        Task {
+            let ok = isDir
+                ? await session.makeDir(path: scriptDirectory, dirname: n)
+                : await session.createFile(path: scriptDirectory, filename: n, content: content)
+            saving = false
+            if ok { dismiss() }
+            else { showError = session.lastError ?? "保存失败" }
         }
     }
 }
