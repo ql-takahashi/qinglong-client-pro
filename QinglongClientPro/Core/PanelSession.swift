@@ -268,6 +268,12 @@ final class PanelSession: ObservableObject {
         catch { lastError = error.localizedDescription }
     }
 
+    /// 读取指定目录的文件列表（不改变脚本页当前目录），供脚本目录选择器使用。
+    func fileList(path: String) async -> [FileNode] {
+        do { return try await client.getFileList(path: path.isEmpty ? nil : path) }
+        catch { lastError = error.localizedDescription; return [] }
+    }
+
     func enterDir(_ node: FileNode) {
         scriptPath = node.key
         Task { await loadFiles() }

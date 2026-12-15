@@ -182,8 +182,15 @@ final class APIClient {
             "name": cron.name,
             "command": cron.command,
             "schedule": cron.schedule,
-            "labels": cron.labels
+            "labels": cron.labels,
+            "extra_schedules": cron.extraSchedules
+                .map { $0.schedule.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+                .map { ["schedule": $0] }
         ]
+        // 保留面板上已有的前置 / 后置任务，避免编辑保存时被清空。
+        if let taskBefore = cron.taskBefore { payload["task_before"] = taskBefore }
+        if let taskAfter = cron.taskAfter { payload["task_after"] = taskAfter }
         if !isNew {
             if let n = cron.numericID {
                 payload["id"] = n

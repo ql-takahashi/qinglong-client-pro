@@ -70,6 +70,11 @@ struct FlexID: Codable, Hashable {
 
 // MARK: - Cron task
 
+/// 附加定时规则（面板 extra_schedules，元素为 {"schedule": "..."}）。
+struct ExtraSchedule: Codable, Hashable {
+    var schedule: String = ""
+}
+
 struct CronTask: Identifiable, Hashable {
     var id: String { _id?.value ?? idField?.value ?? "" }
     var _id: FlexID? = nil       // legacy Mongo string id
@@ -78,6 +83,9 @@ struct CronTask: Identifiable, Hashable {
     var command: String = ""
     var schedule: String = ""
     var labels: [String] = []
+    var extraSchedules: [ExtraSchedule] = []
+    var taskBefore: String? = nil
+    var taskAfter: String? = nil
     var isDisabled: FlexInt? = nil   // v2.20+: 1 = disabled
     var enabled: FlexBool? = nil     // legacy panels
     var status: FlexInt? = nil       // v2.20+: running=0 idle=1 disabled=2 queued=3
@@ -136,6 +144,9 @@ extension CronTask: Codable {
         case lastExecutionTime = "last_execution_time"
         case logPath = "log_path"
         case createdAt
+        case extraSchedules = "extra_schedules"
+        case taskBefore = "task_before"
+        case taskAfter = "task_after"
     }
 
     init(from decoder: Decoder) throws {
@@ -156,6 +167,9 @@ extension CronTask: Codable {
         lastExecutionTime = try? c.decodeIfPresent(FlexInt.self, forKey: .lastExecutionTime)
         logPath = try? c.decodeIfPresent(String.self, forKey: .logPath)
         createdAt = try? c.decodeIfPresent(String.self, forKey: .createdAt)
+        extraSchedules = (try? c.decodeIfPresent([ExtraSchedule].self, forKey: .extraSchedules)) ?? nil ?? []
+        taskBefore = try? c.decodeIfPresent(String.self, forKey: .taskBefore)
+        taskAfter = try? c.decodeIfPresent(String.self, forKey: .taskAfter)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -176,6 +190,9 @@ extension CronTask: Codable {
         try c.encodeIfPresent(lastExecutionTime, forKey: .lastExecutionTime)
         try c.encodeIfPresent(logPath, forKey: .logPath)
         try c.encodeIfPresent(createdAt, forKey: .createdAt)
+        try c.encode(extraSchedules, forKey: .extraSchedules)
+        try c.encodeIfPresent(taskBefore, forKey: .taskBefore)
+        try c.encodeIfPresent(taskAfter, forKey: .taskAfter)
     }
 }
 
