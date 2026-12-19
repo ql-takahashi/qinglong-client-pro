@@ -53,10 +53,12 @@ struct CronListView: View {
                 Section {
                     ForEach(filtered) { cron in
                         row(cron)
-                            .swipeActions(edge: .trailing) {
+                            // 左滑：删除 / 运行 / 禁用·启用 / 置顶·取消置顶
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 Button(role: .destructive) {
                                     Task { await session.deleteCron([cron.id]) }
                                 } label: { Label("删除", systemImage: "trash") }
+                                    .tint(.red)
                                 Button {
                                     Task { @MainActor in
                                         // 本地通知：任务开始执行即提醒，结束后再提醒一次
@@ -71,15 +73,13 @@ struct CronListView: View {
                                     }
                                 } label: { Label("运行", systemImage: "play") }
                                     .tint(.green)
+                                toggleEnabledButton(cron)
+                                togglePinButton(cron)
                             }
-                            .swipeActions(edge: .leading) {
-                                Button {
-                                    Task { await session.toggleCron(cron) }
-                                } label: {
-                                    Label(cron.isEnabled ? "禁用" : "启用",
-                                          systemImage: cron.isEnabled ? "pause" : "play")
-                                }
-                                .tint(cron.isEnabled ? .orange : .blue)
+                            // 右滑：禁用·启用 / 置顶·取消置顶
+                            .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                                toggleEnabledButton(cron)
+                                togglePinButton(cron)
                             }
                     }
                 }
@@ -180,6 +180,28 @@ struct CronListView: View {
         }
     }
 
+    /// 左滑 / 右滑共用：禁用 / 启用切换。
+    private func toggleEnabledButton(_ cron: CronTask) -> some View {
+        Button {
+            Task { await session.toggleCron(cron) }
+        } label: {
+            Label(cron.isEnabled ? "禁用" : "启用",
+                  systemImage: cron.isEnabled ? "pause.circle" : "play.circle")
+        }
+        .tint(cron.isEnabled ? .orange : .blue)
+    }
+
+    /// 左滑 / 右滑共用：置顶 / 取消置顶切换。
+    private func togglePinButton(_ cron: CronTask) -> some View {
+        Button {
+            Task { await session.togglePinCron(cron) }
+        } label: {
+            Label(cron.pinned ? "取消置顶" : "置顶",
+                  systemImage: cron.pinned ? "pin.slash" : "pin")
+        }
+        .tint(cron.pinned ? .gray : .purple)
+    }
+
     private func row(_ cron: CronTask) -> some View {
         NavigationLink {
             CronDetailView(cron: cron)
@@ -200,6 +222,11 @@ struct CronListView: View {
                     }
                 }
                 Spacer()
+                if cron.pinned {
+                    Image(systemName: "pin.fill")
+                        .font(.caption)
+                        .foregroundStyle(.blue)
+                }
                 StatusPill(text: cron.statusLabel,
                            color: cron.isRunning ? .green : (cron.isEnabled ? .blue : .gray))
             }

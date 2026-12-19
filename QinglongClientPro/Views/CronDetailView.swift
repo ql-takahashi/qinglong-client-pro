@@ -102,8 +102,10 @@ struct CronDetailView: View {
                    .orange) {
                 Task { await session.toggleCron(cron) }
             }
-            action("置顶", systemImage: "pin.fill", .blue) {
-                Task { await session.pinCron(cron) }
+            action(live?.pinned ?? cron.pinned ? "取消置顶" : "置顶",
+                   systemImage: (live?.pinned ?? cron.pinned) ? "pin.slash.fill" : "pin.fill",
+                   .blue) {
+                Task { await session.togglePinCron(live ?? cron) }
             }
         }
     }
