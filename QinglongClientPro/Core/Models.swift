@@ -104,6 +104,9 @@ struct CronTask: Identifiable, Hashable {
         return enabled?.value ?? true
     }
 
+    /// 是否已置顶（面板 isPinned = 1）。
+    var pinned: Bool { (isPinned?.value ?? 0) != 0 }
+
     // 与面板网页逻辑一致：只看 status 字段。
     // 不要用 pid>0 判断——青龙只在「手动停止」时才清空 pid，
     // 自然跑完的任务 pid 会残留在数据库，会误判成运行中。

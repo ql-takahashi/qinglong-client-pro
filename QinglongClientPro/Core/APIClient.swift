@@ -177,6 +177,12 @@ final class APIClient {
         try ensureOK(data)
     }
 
+    func unpinCron(ids: [String]) async throws {
+        let body = try idPayload(ids)
+        let data = try await request(path: "/crons/unpin", method: "PUT", body: body)
+        try ensureOK(data)
+    }
+
     func saveCron(_ cron: CronTask, isNew: Bool) async throws {
         var payload: [String: Any] = [
             "name": cron.name,

@@ -612,6 +612,16 @@ final class PanelSession: ObservableObject {
         catch { lastError = error.localizedDescription }
     }
 
+    /// 置顶 / 取消置顶切换（已置顶则取消，未置顶则置顶）。
+    func togglePinCron(_ cron: CronTask) async {
+        isBusy = true; defer { isBusy = false }
+        do {
+            if cron.pinned { try await client.unpinCron(ids: [cron.id]) }
+            else { try await client.pinCron(ids: [cron.id]) }
+            await loadCrons()
+        } catch { lastError = error.localizedDescription }
+    }
+
     func saveCron(_ cron: CronTask, isNew: Bool) async -> Bool {
         isBusy = true; defer { isBusy = false }
         do { try await client.saveCron(cron, isNew: isNew); await loadCrons(); return true }
