@@ -13,6 +13,8 @@ struct ProfileView: View {
     @State private var showUpdateSheet = false
     @State private var showThemeSheet = false
     @State private var showServerUpdateAlert = false
+    /// 已自动弹出过更新提示的版本号（同一版本只自动弹一次，避免每次进「我的」都打扰）。
+    @AppStorage("qlpro_updatePromptedVersion") private var updatePromptedVersion = ""
 
     var body: some View {
         NavigationStack {
@@ -60,6 +62,13 @@ struct ProfileView: View {
                 }
                 if updater.updateNotifyEnabled, updater.latestVersion == nil {
                     await updater.check()
+                }
+                // 仓库有新版时自动弹出更新提示（每个版本只弹一次；
+                // 之后「检查更新」行仍会显示「有新版本」，可手动点开下载）。
+                if updater.updateNotifyEnabled, updater.hasUpdate,
+                   let latest = updater.latestVersion, latest != updatePromptedVersion {
+                    updatePromptedVersion = latest
+                    showUpdateSheet = true
                 }
             }
         }

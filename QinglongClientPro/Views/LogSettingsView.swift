@@ -8,23 +8,7 @@ struct LogSettingsView: View {
         Form {
             Section("系统日志文件") {
                 ForEach(session.logFiles) { node in
-                    NavigationLink {
-                        LogFileDetailView(node: node)
-                            .environmentObject(session)
-                    } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: "doc.text")
-                                .foregroundStyle(.secondary)
-                            Text(node.title)
-                                .lineLimit(1)
-                            Spacer()
-                            if let s = node.sizeText {
-                                Text(s)
-                                    .font(.caption)
-                                    .foregroundStyle(.tertiary)
-                            }
-                        }
-                    }
+                    LogNodeRow(node: node)
                 }
                 .onDelete(perform: delete)
             }
@@ -82,6 +66,82 @@ struct LogSettingsView: View {
 private extension Array {
     subscript(safe index: Index) -> Element? {
         indices.contains(index) ? self[index] : nil
+    }
+}
+
+/// 日志节点行：目录点进去看里面的日志文件，文件点进去看内容。
+/// （面板 GET /logs 返回目录树，顶层多为目录；此前直接把目录当文件读，
+/// 所以点进去只会显示「无法读取日志文件」。）
+struct LogNodeRow: View {
+    @EnvironmentObject var session: PanelSession
+    let node: FileNode
+
+    var body: some View {
+        NavigationLink {
+            if node.isDirectory {
+                LogDirectoryView(node: node)
+                    .environmentObject(session)
+            } else {
+                LogFileDetailView(node: node)
+                    .environmentObject(session)
+            }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: node.isDirectory ? "folder" : "doc.text")
+                    .foregroundStyle(node.isDirectory ? Color.accentColor : .secondary)
+                Text(node.title)
+                    .lineLimit(1)
+                Spacer()
+                if node.isDirectory, let count = node.children?.count {
+                    Text("\(count) 个文件")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                } else if let s = node.sizeText {
+                    Text(s)
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+            }
+        }
+    }
+}
+
+/// 日志目录：列出目录内的日志文件（可继续嵌套）。
+struct LogDirectoryView: View {
+    @EnvironmentObject var session: PanelSession
+    let node: FileNode
+
+    private var children: [FileNode] {
+        (node.children ?? []).map { child in
+            var c = child
+            if c.parent.isEmpty {
+                c.parent = node.parent.isEmpty ? node.title : node.parent + "/" + node.title
+            }
+            return c
+        }
+    }
+
+    var body: some View {
+        List {
+            ForEach(children) { child in
+                LogNodeRow(node: child)
+            }
+            .onDelete(perform: delete)
+        }
+        .navigationTitle(node.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .overlay {
+            if children.isEmpty {
+                Text("该目录下暂无日志文件")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func delete(at offsets: IndexSet) {
+        let nodes = offsets.compactMap { children[safe: $0] }.filter { !$0.isDirectory }
+        Task { for n in nodes { await session.deleteLogFile(n) } }
     }
 }
 
