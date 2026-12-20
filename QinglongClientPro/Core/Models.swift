@@ -530,8 +530,10 @@ struct FileNode: Identifiable, Hashable {
     var parent: String = ""
     var createTime: Int?
     var size: Int?
+    /// 子节点（日志接口 GET /logs 返回目录树：顶层是日志目录，children 里才是日志文件）。
+    var children: [FileNode]?
 
-    var isDirectory: Bool { type == "directory" }
+    var isDirectory: Bool { type == "directory" || !(children?.isEmpty ?? true) }
 
     var sizeText: String? {
         guard let s = size, s > 0 else { return nil }
@@ -543,7 +545,7 @@ struct FileNode: Identifiable, Hashable {
 
 extension FileNode: Decodable {
     enum CodingKeys: String, CodingKey {
-        case title, key, type, parent, size, createTime
+        case title, key, type, parent, size, createTime, children
     }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -553,6 +555,7 @@ extension FileNode: Decodable {
         parent = (try? c.decodeIfPresent(String.self, forKey: .parent)) ?? ""
         createTime = try? c.decodeIfPresent(Int.self, forKey: .createTime)
         size = try? c.decodeIfPresent(Int.self, forKey: .size)
+        children = try? c.decodeIfPresent([FileNode].self, forKey: .children)
     }
 }
 

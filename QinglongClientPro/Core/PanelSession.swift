@@ -775,7 +775,11 @@ final class PanelSession: ObservableObject {
     }
 
     func logFileContent(_ node: FileNode) async -> String {
-        (try? await client.getLogFileContent(path: node.parent, file: node.title)) ?? "（无法读取日志文件）"
+        do {
+            return try await client.getLogFileContent(path: node.parent, file: node.title)
+        } catch {
+            return "（无法读取日志文件：\(error.localizedDescription)）"
+        }
     }
 
     func deleteLogFile(_ node: FileNode) async -> Bool {
