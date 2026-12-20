@@ -53,7 +53,7 @@ struct CronListView: View {
                 Section {
                     ForEach(filtered) { cron in
                         row(cron)
-                            // 左滑：删除 / 运行 / 禁用·启用 / 置顶·取消置顶
+                            // 左滑（3 个）：删除 / 运行 / 置顶·取消置顶
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 Button(role: .destructive) {
                                     Task { await session.deleteCron([cron.id]) }
@@ -73,13 +73,17 @@ struct CronListView: View {
                                     }
                                 } label: { Label("运行", systemImage: "play") }
                                     .tint(.green)
-                                toggleEnabledButton(cron)
                                 togglePinButton(cron)
                             }
-                            // 右滑：禁用·启用 / 置顶·取消置顶
+                            // 右滑（3 个）：禁用·启用 / 置顶·取消置顶 / 编辑
                             .swipeActions(edge: .leading, allowsFullSwipe: false) {
                                 toggleEnabledButton(cron)
                                 togglePinButton(cron)
+                                Button {
+                                    editing = cron
+                                    showEditor = true
+                                } label: { Label("编辑", systemImage: "pencil") }
+                                    .tint(.indigo)
                             }
                     }
                 }

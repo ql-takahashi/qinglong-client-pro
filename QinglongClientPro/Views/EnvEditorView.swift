@@ -55,11 +55,18 @@ struct EnvEditorView: View {
     }
 
     private func save() {
-        guard !name.isEmpty else { showError = "请填写变量名称"; return }
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty else { showError = "请填写变量名称"; return }
+        // 面板要求变量名以字母或下划线开头、只含字母/数字/下划线，
+        // 像「1」这种纯数字名称会被拒绝，提前给出明确提示。
+        guard trimmedName.range(of: "^[A-Za-z_][A-Za-z0-9_]*$", options: .regularExpression) != nil else {
+            showError = "变量名称不合法：必须以字母或下划线开头，只能包含字母、数字和下划线（如 JD_COOKIE）"
+            return
+        }
         let env = EnvVar(
             _id: editing?._id,
             idField: editing?.idField,
-            name: name,
+            name: trimmedName,
             value: value,
             remarks: remarks.isEmpty ? nil : remarks,
             status: editing?.status,
