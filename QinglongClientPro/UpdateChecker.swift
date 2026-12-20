@@ -12,7 +12,9 @@ final class UpdateChecker: ObservableObject {
     static let shared = UpdateChecker()
 
     /// 仓库 releases/latest 路径（拼到各候选 host 前面）。
-    private static let repoPath = "repos/tianyuan0725/qinglong-client-pro/releases/latest"
+    /// 指向用户自己的 fork（ql-takahashi），与云构建发布 IPA 的仓库同步：
+    /// fork 发布新版后，App 内「检查更新」即可提示并下载对应 IPA。
+    private static let repoPath = "repos/ql-takahashi/qinglong-client-pro/releases/latest"
 
     /// 候选地址：主域名优先，失败后依次尝试公共镜像。
     private static let candidateHosts = [
