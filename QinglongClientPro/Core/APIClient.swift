@@ -52,7 +52,15 @@ final class APIClient {
         let (data, resp) = try await session.data(for: req)
         if let http = resp as? HTTPURLResponse {
             if http.statusCode == 401 { throw APIError.unauthorized }
-            if http.statusCode >= 400 { throw APIError.httpError(http.statusCode) }
+            if http.statusCode >= 400 {
+                // 面板 400 等错误会在响应体 message 里说明原因，优先透传给用户，
+                // 不要只报一个 HTTP 状态码（比如新增变量参数格式不对时无从排查）。
+                if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let msg = json["message"] as? String, !msg.isEmpty {
+                    throw APIError.serverMessage(msg)
+                }
+                throw APIError.httpError(http.statusCode)
+            }
         }
         return data
     }
@@ -237,7 +245,11 @@ final class APIClient {
                 payload["id"] = env.id
             }
         }
-        let body = try jsonBody(payload)
+        // 新增变量接口要求数组（支持批量）：POST /envs body 是 [{name, value, remarks}]，
+        // 传单个对象会被面板以 HTTP 400 拒绝；更新变量 PUT /envs 才是单个对象。
+        let body = isNew
+            ? try JSONSerialization.data(withJSONObject: [payload])
+            : try jsonBody(payload)
         let data = try await request(path: "/envs", method: isNew ? "POST" : "PUT", body: body)
         try ensureOK(data)
     }
@@ -318,7 +330,13 @@ final class APIClient {
         let (data, resp) = try await session.data(for: req)
         if let http = resp as? HTTPURLResponse {
             if http.statusCode == 401 { throw APIError.unauthorized }
-            if http.statusCode >= 400 { throw APIError.httpError(http.statusCode) }
+            if http.statusCode >= 400 {
+                if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let msg = json["message"] as? String, !msg.isEmpty {
+                    throw APIError.serverMessage(msg)
+                }
+                throw APIError.httpError(http.statusCode)
+            }
         }
         return data
     }
